@@ -35,6 +35,7 @@ summary{cursor:pointer}
 .saved{display:flex;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0}
 .saved span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -81,9 +82,10 @@ summary{cursor:pointer}
 <button id="save">Save current script</button>
 </div>
 <div id="list"></div>
-<details>
+<details id="cloudDet">
 <summary id="cloudState">Sync to Supabase (optional): not connected</summary>
-<p>Without this, scripts are saved in this browser only. Fill in your Supabase project details and sign in to save scripts online.</p>
+<p id="sbHelp">Without this, scripts are saved in this browser only. Fill in your Supabase project details and sign in to save scripts online.</p>
+<div id="sbForm">
 <div class="grid2">
 <input type="text" id="sbUrl" placeholder="Project URL">
 <input type="text" id="sbKey" placeholder="Anon public key">
@@ -93,6 +95,10 @@ summary{cursor:pointer}
 <div class="row">
 <button class="alt" id="sbIn">Sign in</button>
 <button class="alt" id="sbUp">Create account</button>
+</div>
+</div>
+<div id="sbSigned" class="row" hidden>
+<span>Signed in. Your scripts save to your Supabase account.</span>
 <button class="alt" id="sbOut">Sign out</button>
 </div>
 </details>
@@ -329,7 +335,12 @@ $("go").onclick=async()=>{
 let sb=null,session=null;
 const cfg=ls.get("vo_sb",{});
 $("sbUrl").value=cfg.url||"";$("sbKey").value=cfg.key||"";
-function setState(){ $("cloudState").textContent=session?`Sync to Supabase: signed in as ${session.user.email}`:"Sync to Supabase (optional): not connected"; }
+function setState(){
+  const on=!!session;
+  $("cloudState").textContent=on?`Scripts sync to Supabase (${session.user.email})`:"Sync to Supabase (optional): not connected";
+  $("sbForm").hidden=on;$("sbHelp").hidden=on;$("sbSigned").hidden=!on;
+  if(on){$("sbPass").value="";$("cloudDet").open=false;}
+}
 async function connect(){
   if(!window.supabase||!$("sbUrl").value||!$("sbKey").value) throw new Error("Enter the project URL and anon key.");
   ls.set("vo_sb",{url:$("sbUrl").value.trim(),key:$("sbKey").value.trim()});
@@ -342,13 +353,14 @@ async function auth(kind){
     const {data,error}=kind==="up"?await sb.auth.signUp(c):await sb.auth.signInWithPassword(c);
     if(error) throw error;
     session=data.session; setState();
-    if(!session) log("Account created. Confirm the email Supabase sent you, then sign in.");
+    if(session) log("Signed in. Scripts now save to your Supabase account.");
+    else log("Account created. Confirm the email Supabase sent you, then sign in.");
     refresh();
   }catch(e){log("Supabase: "+e.message,true);}
 }
 $("sbIn").onclick=()=>auth("in");$("sbUp").onclick=()=>auth("up");
 $("sbOut").onclick=async()=>{if(sb)await sb.auth.signOut();session=null;setState();refresh();};
-(async()=>{ if(cfg.url&&cfg.key){try{await connect();const {data}=await sb.auth.getSession();session=data.session;setState();}catch{}} refresh(); })();
+(async()=>{ if(cfg.url&&cfg.key){try{await connect();const {data}=await sb.auth.getSession();session=data.session;setState();}catch{}} setState(); refresh(); })();
 
 async function listScripts(){
   if(session){const {data,error}=await sb.from("scripts").select("id,name,content,voice").order("created_at",{ascending:false});if(error)throw error;return data;}
